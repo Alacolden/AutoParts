@@ -1,0 +1,40 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Локальные базы данных
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+
+# Пароли и конфигурации
+.env
+.env.*
+appearance.json
+
+# Журналы
+*.log
+logs/
+
+# Резервные копии Ноланчика
+.autoparts-*/
+
+# Редакторы
+.idea/
+.vscode/
+
+# Временные файлы
+*.tmp
+*.bak
+
+# Старые предпросмотры
+preview/
+preview_v14/
+
+# Локальные результаты тестирования
+test_results*.txt
