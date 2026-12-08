@@ -8,9 +8,16 @@ class GridTree(ttk.Treeview):
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
         self._lines=[];self._pending=None
+        self.row_line='#e2eaf4';self.column_line='#e8eef7'
         for event in ('<Configure>','<Expose>','<B1-Motion>','<ButtonRelease-1>','<<TreeviewSelect>>'):
             self.bind(event,self.schedule_grid,add='+')
         self.bind('<Destroy>',self._cleanup,add='+')
+    def set_palette(self,colors):
+        self.row_line=colors.line
+        self.column_line=colors.divider
+        self.tag_configure('even',background=colors.surface)
+        self.tag_configure('odd',background=colors.stripe)
+        self.schedule_grid()
     def _cleanup(self,event):
         if event.widget is self and self._pending is not None:
             try:self.after_cancel(self._pending)
@@ -46,13 +53,13 @@ class GridTree(ttk.Treeview):
                 b=self.bbox(first,col)
                 if b:
                     x=b[0]+b[2]-1
-                    if 1<x<width-1:positions.append((x,top,1,height-top-1,'#aebdcc'))
+                    if 1<x<width-1:positions.append((x,top,1,height-top-1,self.column_line))
             y=rowbox[1]+rowheight-1
             while y<height-1:
                 candidate=self.identify_row(y)
                 b=self.bbox(candidate) if candidate else ()
                 if len(b)!=4 or not (b[1]<=y<b[1]+b[3]):break
-                if y>=top:positions.append((1,y,width-2,1,'#d3dce5'))
+                if y>=top:positions.append((1,y,width-2,1,self.row_line))
                 y+=rowheight
         # Filter before enumeration so the reusable widget indices stay contiguous.
         positions=[p for p in positions if p[2]>0 and p[3]>0]

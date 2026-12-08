@@ -2,6 +2,7 @@
 import re
 import tkinter as tk
 from tkinter import ttk, messagebox
+from ui_theme import palette_for
 
 BACKGROUND = "#eef3f7"
 PAPER = "#ffffff"
@@ -101,8 +102,23 @@ class GuideWindow(tk.Toplevel):
         self.next.pack(side="right")
         self.position = tk.Label(footer, bg=BACKGROUND, fg=MUTED, font=("DejaVu Sans", 9))
         self.position.pack()
+        self._palette_pages=(panels,footer)
+        self._palette_panels=(nav,reading)
+        self._palette_caption=nav.winfo_children()[0]
+        self.set_palette(getattr(parent,'_autoparts_palette',palette_for()))
         self.show(0)
         self.nav.focus_set()
+
+    def set_palette(self,c):
+        self.configure(bg=c.page)
+        for widget in self._palette_pages:widget.configure(bg=c.page)
+        for widget in self._palette_panels:widget.configure(bg=c.surface)
+        self._palette_caption.configure(bg=c.surface,fg=c.accent)
+        self.position.configure(bg=c.page,fg=c.muted)
+        self.nav.configure(bg=c.surface,fg=c.ink,selectbackground=c.accent,selectforeground=c.on_accent)
+        self.body.configure(bg=c.surface,fg=c.ink,selectbackground=c.accent,selectforeground=c.on_accent)
+        self.body.tag_configure('title',foreground=c.ink)
+        self.body.tag_configure('caption',foreground=c.muted)
 
     def destroy(self):
         if self.resize_job is not None:

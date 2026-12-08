@@ -9,7 +9,8 @@ from reports import REPORTS,CHARTS
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from PIL import Image, ImageTk
-from ui_theme import NAVIGATION_MODES, input_hint, record_hint, apply_theme, load_preferences, show_preferences, BG, SURFACE, INK, MUTED, DARK, ACCENT, BORDER
+from ui_theme import (NAVIGATION_MODES, DARK, apply_theme, input_hint, load_preferences,
+                      palette_for, record_hint, show_preferences, style_text)
 from error_messages import explain
 from dashboard import render
 from workflow import Operations
@@ -25,7 +26,7 @@ NAV_FOCUS='#87b9ff'
 class App:
     def __init__(self,root):
         self.root=root; self.db=None;self.timer=None;self.root.title('AutoParts • Магазин автозапчастей');root.geometry('1280x820');root.minsize(1050,700);root.configure(bg='#e9eef3')
-        self.preferences=load_preferences();apply_theme(root,self.preferences);root.protocol('WM_DELETE_WINDOW',self.close);root.report_callback_exception=self.callback_error;self.login_screen()
+        self.preferences=load_preferences();self.colors=palette_for(self.preferences);self.redraw_chart=None;apply_theme(root,self.preferences);root.protocol('WM_DELETE_WINDOW',self.close);root.report_callback_exception=self.callback_error;self.login_screen()
     def callback_error(self,exc_type,e,tb):self.err(e)
     def err(self,e,context='',table=None,parent=None):
         title,text=explain(e,context,table)
@@ -59,8 +60,9 @@ class App:
     def main(self):
         self.clear()
         bar=tk.Frame(self.root,bg=NAV_BG,padx=12,pady=5);bar.pack(fill='x')
+        tk.Label(bar,text='AP',bg=NAV_ACTIVE,fg='#cfe2ff',font=(self.preferences['font'],10,'bold'),padx=7,pady=5).pack(side='left',padx=(0,6))
         tk.Label(bar,text='AutoParts',bg=NAV_BG,fg='white',
-                 font=(self.preferences['font'],15,'bold')).pack(side='left',padx=(2,14))
+                 font=(self.preferences['font'],15,'bold')).pack(side='left',padx=(0,12))
         tk.Button(bar,text='Выйти',command=self.logout,background=NAV_ACTIVE,foreground=NAV_TEXT,
                   activebackground=NAV_HOVER,activeforeground='white',relief='flat',
                   borderwidth=0,padx=11,pady=6,highlightthickness=1,
@@ -191,17 +193,20 @@ class App:
                 if messagebox.askyesno('Отмена заявки','Отменить выбранную заявку?',parent=self.root):self.ops.run('cancel',request=i);self.refresh()
             else:self.operation('fulfill',i)
         except Exception as e:self.err(e)
-    def reset(self,title,subtitle=''):
+    def reset(self,title,subtitle='',section=None):
+        self.redraw_chart=None
         if self.timer:self.root.after_cancel(self.timer);self.timer=None
         for w in self.body.winfo_children():w.destroy()
         self.status.set('Готово')
         for seq in ('<Control-f>','<Control-n>','<F2>','<F5>'):self.root.unbind(seq)
+        if section:
+            ttk.Label(self.body,text=section.upper(),style='Eyebrow.TLabel').pack(anchor='w',pady=(0,3))
         ttk.Label(self.body,text=title,style='Title.TLabel').pack(anchor='w',pady=(0,5))
         self.subtitle=ttk.Label(self.body,text=subtitle,style='Sub.TLabel',wraplength=max(100,self.body.winfo_width()-40),justify='left');self.subtitle.pack(fill='x',anchor='w',pady=(0,12))
     def home(self):
         self.reset('Рабочий стол','Частые действия доступны сразу. Для остальных выберите раздел в верхней панели.')
         if not self.ops.ready:
-            ttk.Label(self.body,text='Рабочие операции требуют обновления: выполните workflow_dates_v131.sql.',foreground='#a92d38').pack(anchor='w',pady=8)
+            ttk.Label(self.body,text='Рабочие операции требуют обновления: выполните workflow_dates_v131.sql.',style='Warning.TLabel').pack(anchor='w',pady=8)
         cards=[]
         visible_items={key for _,items in self.nav_sections.values() for key,_,_ in items}
         for t,title,desc in [('orders','История заказов','Просмотр заказов и состава покупки.'),('product_request','Заявки покупателей','Ожидающие заявки, выдача товара или отмена.'),('supply','Поставки','Просмотр и приёмка партий на склад.'),('part','Каталог запчастей','Артикулы, производители и цены.'),('warehouse_placement','Складские остатки','Проверка наличия по ячейкам.')]:
@@ -215,17 +220,17 @@ class App:
         nodes=[]
         if not cards:ttk.Label(grid,text='Нет доступных действий для этой роли.',style='Sub.TLabel').pack(anchor='w')
         for title,desc,fn,primary in cards:
-            card=ttk.Frame(grid,style='Card.TFrame',padding=15)
+            card=ttk.Frame(grid,style='Card.TFrame',padding=(19,17))
             label=ttk.Label(card,text=title,style='CardTitle.TLabel',justify='left');label.pack(anchor='w',fill='x')
             detail=None
             if desc:
                 detail=ttk.Label(card,text=desc,style='CardMuted.TLabel',justify='left');detail.pack(anchor='w',fill='x',pady=(6,0))
             btn=ttk.Button(card,text='Открыть  →',style='Accent.TButton' if primary else 'TButton',command=fn,takefocus=True)
-            btn.pack(anchor='w',pady=(10,0));btn.bind('<Return>',lambda e,b=btn:(b.invoke(),'break')[1])
+            btn.pack(anchor='w',pady=(14,0));btn.bind('<Return>',lambda e,b=btn:(b.invoke(),'break')[1])
             nodes.append((card,label,detail))
         def layout(e):
             canvas.itemconfigure(win,width=e.width)
-            cols=max(1,min(4,e.width//245))
+            cols=max(1,min(4,e.width//250))
             for i in range(4):grid.columnconfigure(i,weight=1 if i<cols else 0,uniform='work' if i<cols else '')
             for i,(card,label,detail) in enumerate(nodes):
                 card.grid(row=i//cols,column=i%cols,sticky='nsew',padx=5,pady=5)
@@ -243,8 +248,15 @@ class App:
             for seq in ('<MouseWheel>','<Button-4>','<Button-5>'):widget.bind(seq,wheel,add='+')
     def grid(self,parent,cols):
         box=ttk.Frame(parent);box.pack(fill='both',expand=True);tree=GridTree(box,columns=[str(i) for i in range(len(cols))],show='headings',selectmode='browse');ys=ttk.Scrollbar(box,orient='vertical',command=tree.yview);xs=ttk.Scrollbar(box,orient='horizontal',command=tree.xview);tree.configure(yscrollcommand=lambda *a:(ys.set(*a),tree.schedule_grid()),xscrollcommand=lambda *a:(xs.set(*a),tree.schedule_grid()));tree.grid(row=0,column=0,sticky='nsew');ys.grid(row=0,column=1,sticky='ns');xs.grid(row=1,column=0,sticky='ew');box.rowconfigure(0,weight=1);box.columnconfigure(0,weight=1)
-        for i,c in enumerate(cols):tree.heading(str(i),text=c,command=lambda i=i:self.sort(tree,i));tree.column(str(i),width=65 if c=='ID' else (285 if c in ('Деталь','Наименование','Название','Запчасть') else max(110,min(260,len(c)*11+24))),minwidth=55,stretch=False,anchor='center' if c=='ID' else 'e' if any(x in c.lower() for x in ('цена','сумма','стоимость','кол-во','остаток','шт.')) else 'w')
-        tree.base_headers=list(cols);tree.tag_configure('even',background=SURFACE);tree.tag_configure('odd',background='#e9f0f6')
+        for i,c in enumerate(cols):
+            numeric=any(x in c.lower() for x in ('цена','сумма','стоимость','кол-во','остаток','шт.'))
+            key=c=='ID'
+            wide=c in ('Деталь','Наименование','Название','Запчасть')
+            tree.heading(str(i),text=c,command=lambda i=i:self.sort(tree,i))
+            tree.column(str(i),width=65 if key else 260 if wide else max(110,min(260,len(c)*11+24)),
+                        minwidth=55,stretch=not key,anchor='center' if key else 'e' if numeric else 'w')
+        tree.base_headers=list(cols)
+        tree.set_palette(self.colors)
         return tree
     def sort(self,tree,i):
         rev=getattr(tree,'sort_reverse',{}); desc=rev.get(i,False)
@@ -259,13 +271,37 @@ class App:
         for key,(_,items) in self.nav_sections.items():
             if any(item=='table:'+t for item,_,_ in items):
                 self.select_nav(key);break
-        self.t=t;title,_,fs=TABLES[t];subtitle={'orders':'История заказов. Для новых заказов используйте смену статуса; выполненные защищены.','product_request':'Заявки покупателей. Выберите заявку для выдачи товара или отмены.','supply':'История поставок. Новую партию регистрируйте через приёмку.','order_item':'Служебная таблица. Позиции новых продаж создаются в корзине.','request_item':'Служебная таблица. Позиции новых заявок создаются в форме заявки.'}.get(t,'Просмотр, поиск, сортировка и операции согласно правам доступа.');self.reset(title,subtitle);tools=ttk.Frame(self.body);tools.pack(fill='x',pady=(0,10));ttk.Label(tools,text='Поиск:').pack(side='left');self.search=tk.StringVar();search_entry=ttk.Entry(tools,textvariable=self.search,width=28);search_entry.pack(side='left',padx=8,fill='x',expand=True)
-        actions=ttk.Frame(self.body);actions.pack(fill='x',pady=(0,8))
-        for text,op,fn in [('Добавить','C',lambda:self.form()),('Изменить','U',lambda:self.form(True)),('Удалить','D',self.remove),('Обновить','R',self.refresh)]:
+        self.t=t
+        title,section,fs=TABLES[t]
+        subtitle={
+            'orders':'История заказов и управление статусами.',
+            'product_request':'Заявки покупателей и выдача запчастей.',
+            'supply':'История поставок и приёмка новых партий.',
+            'order_item':'Позиции новых заказов создаются в корзине.',
+            'request_item':'Позиции новых заявок создаются в форме заявки.',
+        }.get(t,'Найдите нужную запись или выберите действие.')
+        self.reset(title,subtitle,section)
+        toolbar=ttk.Frame(self.body,style='Card.TFrame',padding=(14,12))
+        toolbar.pack(fill='x',pady=(0,12))
+        tools=ttk.Frame(toolbar,style='CardInner.TFrame')
+        tools.pack(fill='x',pady=(0,10))
+        ttk.Label(tools,text='Поиск',style='Card.TLabel').pack(side='left',padx=(0,12))
+        self.search=tk.StringVar()
+        search_entry=input_hint(ttk.Entry(tools,textvariable=self.search,width=22),self.search,
+                                'Начните вводить текст для поиска')
+        search_entry.pack(side='left',fill='x',expand=True)
+        ttk.Button(tools,text='Сбросить',command=lambda:self.search.set('')).pack(side='left',padx=(8,0))
+        actions=ttk.Frame(toolbar,style='CardInner.TFrame')
+        actions.pack(fill='x')
+        for text,op,fn in [('Добавить','C',lambda:self.form()),('Изменить','U',lambda:self.form(True)),
+                           ('Удалить','D',self.remove),('Обновить','R',self.refresh)]:
             allowed=self.db.allowed(t,op)
             if op=='C' and t in CREATE_OPERATIONS:
                 allowed=allowed and self.ops.can(CREATE_OPERATIONS[t])
-            ttk.Button(actions,text=text,command=fn,style='Accent.TButton' if op=='C' else 'Danger.TButton' if op=='D' else 'TButton',state='normal' if allowed else 'disabled').pack(side='left',padx=3)
+            style={'C':'Accent.TButton','D':'Danger.TButton'}.get(op,'TButton')
+            ttk.Button(actions,text=text,command=fn,style=style,
+                       state='normal' if allowed else 'disabled').pack(
+                           side='right' if op=='C' else 'left',padx=(0,0 if op=='C' else 7))
         def shortcut(fn):
             def invoke(event):
                 if self.root.grab_current() is None:fn();return 'break'
@@ -400,7 +436,8 @@ class App:
         if self.db.role=='director':
             manual=ttk.Frame(tabs,padding=12);tabs.add(manual,text='Ручной SQL')
             ttk.Label(manual,text='Один SELECT-запрос. Изменение данных запрещено.',style='Sub.TLabel').pack(anchor='w',pady=(0,7))
-            self.sql=tk.Text(manual,height=6,wrap='word',font=('DejaVu Sans Mono',10),bg=SURFACE,fg=INK,insertbackground=INK,highlightthickness=1,highlightbackground=BORDER);self.sql.pack(fill='x',pady=(0,10));self.sql.insert('1.0','SELECT * FROM part LIMIT 20;')
+            self.sql=tk.Text(manual,height=6,wrap='word',font=('DejaVu Sans Mono',10),relief='flat',highlightthickness=1)
+            style_text(self.sql,self.colors);self.sql.pack(fill='x',pady=(0,10));self.sql.insert('1.0','SELECT * FROM part LIMIT 20;')
             actions(manual,True);hosts[True]=ttk.Frame(manual);hosts[True].pack(fill='both',expand=True)
         def clear_result(manual):
             results[manual]=([],[]);self.result_data=([],[])
@@ -474,7 +511,7 @@ class App:
         ttk.Label(chartbar,text='График:').pack(side='left');choice=tk.StringVar(value='Все графики');options=['Все графики']+[n for n,(deps,q,k) in CHARTS.items() if self.avail(deps)]
         selector=ttk.Combobox(chartbar,values=options,textvariable=choice,state='readonly',width=40);selector.pack(side='left',padx=8);selector.bind('<<ComboboxSelected>>',lambda e:draw())
         area=ttk.Frame(self.body);area.pack(fill='both',expand=True)
-        view=tk.Canvas(area,background=BG,highlightthickness=0,cursor='hand2')
+        view=tk.Canvas(area,background=self.colors.page,highlightthickness=0,cursor='hand2')
         vs=ttk.Scrollbar(area,orient='vertical',command=view.yview)
         hs=ttk.Scrollbar(area,orient='horizontal',command=view.xview)
         view.configure(xscrollcommand=hs.set,yscrollcommand=vs.set)
@@ -537,7 +574,7 @@ class App:
                 focus=len(data)==1;new_w,new_h=(1250,780) if focus else (1500, max(620,140+420*((len(data)+1)//2)))
                 if (new_w,new_h)!=(base_w,base_h):fit_mode='all' if focus else 'width'
                 base_w,base_h=new_w,new_h;fig.set_size_inches(base_w/100,base_h/100)
-                render(fig,data,period,focus);renderer.draw();original=Image.frombytes('RGBA',renderer.get_width_height(),bytes(renderer.buffer_rgba()))
+                render(fig,data,period,focus,palette=self.colors);renderer.draw();original=Image.frombytes('RGBA',renderer.get_width_height(),bytes(renderer.buffer_rgba()))
                 if fit_mode:fit(mode=fit_mode)
                 else:show_image()
                 self.status.set('Данные обновлены • '+str(len(available))+' графиков')
@@ -549,18 +586,33 @@ class App:
                 p=filedialog.asksaveasfilename(defaultextension='.png',filetypes=[('PNG','*.png'),('PDF','*.pdf')])
                 if p:fig.savefig(p,dpi=180);self.status.set('Графики сохранены')
             except Exception as e:self.err(e)
+        self.redraw_chart=draw
         auto.trace_add('write',lambda *_:draw());draw()
     def settings(self):
         return show_preferences(self.root,self.preferences,self.apply_preferences)
     def apply_preferences(self,preferences):
-        changed=preferences['navigation']!=self.preferences['navigation']
+        nav_changed=preferences['navigation']!=self.preferences['navigation']
+        palette_changed=preferences['palette']!=self.preferences['palette']
         self.preferences=preferences
+        self.colors=palette_for(preferences)
         apply_theme(self.root,preferences)
-        if changed:self.render_navigation()
+        if nav_changed:self.render_navigation()
         else:self.nav.after_idle(self.fit_navigation)
-        for widget in self.body.winfo_children():
+        def recolor(widget):
             for child in widget.winfo_children():
-                if isinstance(child,tk.Canvas):child.configure(bg=self.root.cget('bg'))
+                if isinstance(child,GridTree):child.set_palette(self.colors)
+                else:
+                    if isinstance(child,tk.Canvas):child.configure(bg=self.colors.page)
+                    recolor(child)
+        recolor(self.body)
+        sql=getattr(self,'sql',None)
+        if sql is not None and sql.winfo_exists():style_text(sql,self.colors)
+        guide=getattr(self.root,'_autoparts_guide',None)
+        if guide is not None and guide.winfo_exists():guide.set_palette(self.colors)
+        if palette_changed and self.redraw_chart:
+            redraw=self.redraw_chart
+            self.root.after_idle(lambda: redraw() if self.redraw_chart is redraw else None)
+
     def password(self):
         old=simpledialog.askstring('Смена пароля','Старый пароль',show='*',parent=self.root)
         if old is None:return

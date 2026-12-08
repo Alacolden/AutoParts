@@ -1,20 +1,59 @@
 """Shared visual system for the desktop client (no external theme dependency)."""
 import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, font, messagebox
-BG='#e8eef4'; SURFACE='#ffffff'; INK='#172b43'; MUTED='#52657b'; BORDER='#9dabbc'; ACCENT='#176b87'; DARK='#142c45'; SOFT='#e5f2f6'
+@dataclass(frozen=True)
+class Palette:
+    page: str
+    surface: str
+    field: str
+    ink: str
+    muted: str
+    line: str
+    divider: str
+    soft: str
+    stripe: str
+    accent: str
+    on_accent: str
+    accent_hover: str
+    danger: str
+
 
 PALETTES = {
-    'Светло-синий': (BG, SURFACE, SOFT, ACCENT),
-    'Нейтральный': ('#f0f2f4', '#ffffff', '#e9eef1', '#3c5b72'),
-    'Мятный': ('#e9f3ef', '#ffffff', '#dbefe7', '#186a58'),
+    'Графит': Palette('#111827','#1b2535','#141e2d','#edf3fb','#a9bbd1',
+                      '#34465e','#29384d','#2a3a51','#1e2a3b','#8ab5ff',
+                      '#10213a','#a8c9ff','#ffc0c5'),
+    'Светло-синий': Palette('#eef3fa','#ffffff','#f7faff','#172a43','#4d6179',
+                            '#cad7e7','#e2eaf4','#e8f0ff','#f5f8fd','#285ec7',
+                            '#ffffff','#1d4fac','#9d3144'),
+    'Нейтральный': Palette('#f2f4f7','#ffffff','#f7f8fb','#202938','#536174',
+                          '#d1d8e2','#e6ebf2','#e9eef5','#f7f8fa','#375b83',
+                          '#ffffff','#284969','#9d3144'),
+    'Мятный': Palette('#eaf3ef','#ffffff','#f5faf8','#172e2a','#42635a',
+                      '#c6dad3','#e0ece7','#e1f0e8','#f3f9f6','#186a58',
+                      '#ffffff','#115747','#9d3144'),
 }
+DEFAULT_PALETTE = 'Графит'
+DARK = '#17263b'
+
+
+def palette_for(preferences=None):
+    return PALETTES[_normalized(preferences)['palette']]
+
+
+def style_text(widget, c):
+    widget.configure(bg=c.field,fg=c.ink,insertbackground=c.ink,
+                     selectbackground=c.accent,selectforeground=c.on_accent,
+                     highlightbackground=c.line,highlightcolor=c.accent)
+
+
 DENSITIES = {'Компактный': 24, 'Обычный': 33, 'Просторный': 42}
 NAVIGATION_MODES = ('Выпадающие меню', 'Карточки разделов')
 DEFAULT_PREFERENCES = {
-    'font': 'DejaVu Sans', 'size': 10, 'palette': 'Светло-синий', 'density': 'Обычный',
+    'font': 'DejaVu Sans', 'size': 10, 'palette': DEFAULT_PALETTE, 'density': 'Обычный',
     'navigation': NAVIGATION_MODES[0],
 }
 
@@ -51,51 +90,78 @@ def _save_preferences(preferences):
 def apply_theme(root, preferences=None):
     options = _normalized(preferences)
     family, size = options['font'], options['size']
-    BG, SURFACE, SOFT, ACCENT = PALETTES[options['palette']]
-    rowheight = max(DENSITIES[options['density']], size + 11)
-    pad = {'Компактный': (9, 5), 'Обычный': (12, 8), 'Просторный': (14, 10)}[options['density']]
+    c = palette_for(options)
+    root._autoparts_palette = c
+    line_height = font.Font(root=root,family=family,size=size).metrics('linespace')
+    rowheight = max(DENSITIES[options['density']], line_height + 10)
+    pad = {'Компактный': (10, 5), 'Обычный': (14, 8), 'Просторный': (16, 10)}[options['density']]
     for name in ('TkDefaultFont','TkTextFont','TkMenuFont','TkHeadingFont'):
         font.nametofont(name).configure(family=family,size=size)
-    root.configure(bg=BG)
-    s=ttk.Style(root);s.theme_use('clam')
-    s.configure('.',font=(family,size),background=BG,foreground=INK)
-    s.configure('TFrame',background=BG)
-    s.configure('TLabel',background=BG,foreground=INK)
-    s.configure('Title.TLabel',font=(family,size+12,'bold'),foreground=INK)
-    s.configure('Sub.TLabel',font=(family,size),foreground=MUTED)
-    s.configure('Card.TFrame',background=SURFACE,relief='solid',borderwidth=1,bordercolor=BORDER)
-    s.configure('CardInner.TFrame',background=SURFACE,borderwidth=0,relief='flat')
-    s.configure('Card.TLabel',background=SURFACE,foreground=INK)
-    s.configure('CardTitle.TLabel',background=SURFACE,foreground=INK,font=(family,size+2,'bold'))
-    s.configure('CardMuted.TLabel',background=SURFACE,foreground=MUTED,font=(family,max(9,size-1)))
-    s.configure('Nav.TFrame',background=SURFACE)
-    s.configure('Status.TLabel',background=SURFACE,foreground=MUTED,font=(family,max(9,size-1)))
-    s.configure('TButton',padding=pad,background=SURFACE,foreground=INK,bordercolor=BORDER,lightcolor=BORDER,darkcolor=BORDER,relief='solid',borderwidth=1)
-    s.map('TButton',background=[('disabled','#e9eef3'),('pressed','#d9eaf1'),('active',SOFT)],foreground=[('disabled','#8291a2')],bordercolor=[('focus',ACCENT),('active','#a8c9d5')])
-    s.configure('Accent.TButton',background=ACCENT,foreground='white',bordercolor=ACCENT,lightcolor=ACCENT,darkcolor=ACCENT,font=(family,size,'bold'))
-    s.map('Accent.TButton',background=[('disabled','#e9eef3'),('pressed','#104d63'),('active','#125a73')],foreground=[('disabled','#8291a2')])
-    s.configure('Danger.TButton',foreground='#a92d38')
-    s.configure('Link.TButton',anchor='w',padding=(9,6),background=SURFACE,bordercolor=SURFACE,lightcolor=SURFACE,darkcolor=SURFACE)
-    s.configure('NavGroup.TButton',anchor='w',padding=(9,8),background='#e5edf5',font=(family,size,'bold'),bordercolor=BORDER)
-    s.configure('NavActive.TButton',anchor='w',padding=(9,6),background='#d3e8f2',foreground='#103d5b',font=(family,size,'bold'),bordercolor='#6a9eb5')
-    s.configure('TNotebook',background=BG,bordercolor=BORDER)
-    s.configure('TNotebook.Tab',padding=(15,9),background='#d7e1eb',foreground=INK,bordercolor=BORDER)
-    s.map('TNotebook.Tab',background=[('selected',SURFACE)],foreground=[('selected',ACCENT)])
-    s.configure('TMenubutton',padding=(4,7),background=SURFACE,foreground=INK,bordercolor=SURFACE,lightcolor=SURFACE,darkcolor=SURFACE,arrowsize=10)
-    s.map('TMenubutton',background=[('active',SOFT)])
-    s.configure('NavActive.TMenubutton',background='#d3e8f2',foreground='#103d5b',font=(family,size,'bold'),bordercolor='#6a9eb5')
-    s.configure('Placeholder.TLabel',background=SURFACE,foreground='#69788a',font=(family,size))
-    s.configure('TEntry',padding=6,fieldbackground=SURFACE,bordercolor=BORDER,lightcolor=BORDER,darkcolor=BORDER,insertcolor=INK)
-    s.configure('TCombobox',padding=5,fieldbackground=SURFACE,background=SURFACE,bordercolor=BORDER,arrowcolor=INK)
-    s.map('TCombobox',fieldbackground=[('readonly',SURFACE)],foreground=[('readonly',INK)],selectbackground=[('readonly',SURFACE)],selectforeground=[('readonly',INK)])
-    s.configure('TCheckbutton',background=BG,foreground=INK)
-    s.configure('Treeview',rowheight=rowheight,font=(family,size),background=SURFACE,fieldbackground=SURFACE,foreground=INK,bordercolor=BORDER,relief='solid',borderwidth=1)
-    s.configure('Treeview.Heading',font=(family,size,'bold'),background='#e1eaf3',foreground=INK,bordercolor='#9aaabd',lightcolor='#9aaabd',darkcolor='#9aaabd',relief='raised',borderwidth=1,padding=8)
-    s.map('Treeview',background=[('selected',ACCENT)],foreground=[('selected','white')])
-    s.map('Treeview.Heading',background=[('active','#d1e3ed')])
-    s.configure('Vertical.TScrollbar',background='#c6d5e2',troughcolor=BG,bordercolor=BG,arrowcolor=MUTED)
-    s.configure('Horizontal.TScrollbar',background='#c6d5e2',troughcolor=BG,bordercolor=BG,arrowcolor=MUTED)
-    root.option_add('*Menu.background',SURFACE);root.option_add('*Menu.foreground',INK);root.option_add('*Menu.activeBackground',SOFT);root.option_add('*Menu.activeForeground',INK)
+    root.configure(bg=c.page)
+    s=ttk.Style(root)
+    if s.theme_use()!='clam':s.theme_use('clam')
+    s.configure('.',font=(family,size),background=c.page,foreground=c.ink,
+                bordercolor=c.line,lightcolor=c.line,darkcolor=c.line,
+                troughcolor=c.page,focuscolor=c.accent)
+    s.configure('TFrame',background=c.page)
+    s.configure('TLabel',background=c.page,foreground=c.ink)
+    s.configure('Title.TLabel',font=(family,size+12,'bold'),foreground=c.ink)
+    s.configure('Sub.TLabel',font=(family,size),foreground=c.muted)
+    s.configure('Eyebrow.TLabel',font=(family,max(9,size-1),'bold'),foreground=c.muted)
+    s.configure('Warning.TLabel',foreground=c.danger)
+    s.configure('Card.TFrame',background=c.surface,relief='flat',borderwidth=0)
+    s.configure('CardInner.TFrame',background=c.surface,relief='flat',borderwidth=0)
+    s.configure('Card.TLabel',background=c.surface,foreground=c.ink)
+    s.configure('CardTitle.TLabel',background=c.surface,foreground=c.ink,font=(family,size+3,'bold'))
+    s.configure('CardMuted.TLabel',background=c.surface,foreground=c.muted,font=(family,max(9,size-1)))
+    s.configure('Nav.TFrame',background=c.surface)
+    s.configure('Status.TLabel',background=c.surface,foreground=c.muted,font=(family,max(9,size-1)))
+    s.configure('TSeparator',background=c.divider)
+    s.configure('TButton',padding=pad,background=c.soft,foreground=c.ink,
+                bordercolor=c.soft,lightcolor=c.soft,darkcolor=c.soft,relief='flat',borderwidth=1)
+    s.map('TButton',background=[('disabled',c.surface),('pressed',c.line),('active',c.line)],
+          foreground=[('disabled',c.muted)],bordercolor=[('focus',c.accent)])
+    s.configure('Accent.TButton',background=c.accent,foreground=c.on_accent,
+                bordercolor=c.accent,lightcolor=c.accent,darkcolor=c.accent,font=(family,size,'bold'))
+    s.map('Accent.TButton',background=[('disabled',c.soft),('pressed',c.accent_hover),('active',c.accent_hover)],
+          foreground=[('disabled',c.muted),('!disabled',c.on_accent)])
+    s.configure('Danger.TButton',foreground=c.danger)
+    s.configure('Link.TButton',anchor='w',padding=(8,6),background=c.surface,
+                bordercolor=c.surface,lightcolor=c.surface,darkcolor=c.surface)
+    s.configure('TNotebook',background=c.page,bordercolor=c.line)
+    s.configure('TNotebook.Tab',padding=(15,9),background=c.soft,foreground=c.muted,bordercolor=c.line)
+    s.map('TNotebook.Tab',background=[('selected',c.surface)],foreground=[('selected',c.ink)])
+    s.configure('TEntry',padding=(9,7),fieldbackground=c.field,foreground=c.ink,
+                bordercolor=c.line,lightcolor=c.line,darkcolor=c.line,insertcolor=c.ink,
+                selectbackground=c.accent,selectforeground=c.on_accent)
+    s.map('TEntry',bordercolor=[('focus',c.accent)])
+    s.configure('TCombobox',padding=(8,6),fieldbackground=c.field,background=c.soft,
+                bordercolor=c.line,lightcolor=c.line,darkcolor=c.line,arrowcolor=c.muted,
+                foreground=c.ink,insertcolor=c.ink,arrowsize=11)
+    s.map('TCombobox',fieldbackground=[('readonly',c.field)],foreground=[('readonly',c.ink)],
+          selectbackground=[('readonly',c.field),('!readonly',c.accent)],
+          selectforeground=[('readonly',c.ink),('!readonly',c.on_accent)],
+          bordercolor=[('focus',c.accent)])
+    s.configure('Placeholder.TLabel',background=c.field,foreground=c.muted,font=(family,size))
+    s.configure('TCheckbutton',background=c.page,foreground=c.ink,indicatorcolor=c.field)
+    s.map('TCheckbutton',indicatorcolor=[('selected',c.accent)])
+    s.configure('Treeview',rowheight=rowheight,font=(family,size),background=c.surface,
+                fieldbackground=c.surface,foreground=c.ink,borderwidth=0,relief='flat')
+    s.configure('Treeview.Heading',font=(family,max(9,size-1),'bold'),background=c.soft,
+                foreground=c.ink,bordercolor=c.soft,lightcolor=c.soft,darkcolor=c.soft,
+                relief='flat',borderwidth=0,padding=(10,10))
+    s.map('Treeview',background=[('selected',c.accent)],foreground=[('selected',c.on_accent)])
+    s.map('Treeview.Heading',background=[('active',c.line)])
+    for direction in ('Vertical','Horizontal'):
+        s.configure(direction+'.TScrollbar',background=c.line,troughcolor=c.page,
+                    bordercolor=c.page,lightcolor=c.line,darkcolor=c.line,
+                    arrowcolor=c.muted,arrowsize=9,width=10)
+    for key,value in {
+        '*Menu.background':c.surface,'*Menu.foreground':c.ink,'*Menu.activeBackground':c.soft,
+        '*Menu.activeForeground':c.ink,'*TCombobox*Listbox.background':c.surface,
+        '*TCombobox*Listbox.foreground':c.ink,'*TCombobox*Listbox.selectBackground':c.accent,
+        '*TCombobox*Listbox.selectForeground':c.on_accent,
+    }.items():root.option_add(key,value)
     return s
 
 
@@ -178,7 +244,7 @@ def show_preferences(parent, preferences, on_apply):
     fields = (
         ('Шрифт', 'font', families),
         ('Размер текста', 'size', tuple(range(10, 19))),
-        ('Цвет фона', 'palette', tuple(PALETTES)),
+        ('Палитра', 'palette', tuple(PALETTES)),
         ('Плотность таблиц и кнопок', 'density', tuple(DENSITIES)),
         ('Навигация', 'navigation', NAVIGATION_MODES),
     )
