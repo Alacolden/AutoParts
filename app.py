@@ -14,8 +14,14 @@ from error_messages import explain
 from dashboard import render
 from workflow import Operations
 from grid_view import GridTree
-from workflow_ui import screen as operation_screen, LABEL as OP_LABEL
+from workflow_ui import screen as operation_screen
 BASE=Path(__file__).parent
+CREATE_OPERATIONS={'orders':'sale','product_request':'request','supply':'receipt'}
+NAV_BG='#18263a'
+NAV_ACTIVE='#2d4664'
+NAV_HOVER='#253b55'
+NAV_TEXT='#e4edf8'
+NAV_FOCUS='#87b9ff'
 class App:
     def __init__(self,root):
         self.root=root; self.db=None;self.timer=None;self.root.title('AutoParts • Магазин автозапчастей');root.geometry('1280x820');root.minsize(1050,700);root.configure(bg='#e9eef3')
@@ -52,14 +58,22 @@ class App:
         finally:self.login_vars[-1].set('')
     def main(self):
         self.clear()
-        bar=tk.Frame(self.root,bg=DARK);bar.pack(fill='x')
-        tk.Label(bar,text='AutoParts',bg=DARK,fg='white',font=('DejaVu Sans',19,'bold'),padx=20,pady=13).pack(side='left')
-        tk.Label(bar,text=ROLES[self.db.role],bg=DARK,fg='#bcd4e3',font=('DejaVu Sans',11)).pack(side='left')
-        ttk.Button(bar,text='Выйти',command=self.logout).pack(side='right',padx=12,pady=8)
-        tk.Label(bar,text=self.db.login+'  •  '+('Демо SQLite' if self.db.demo else 'PostgreSQL'),bg=DARK,fg='white',padx=10).pack(side='right')
-        self.status=tk.StringVar(value='Готово');ttk.Label(self.root,textvariable=self.status,padding=8,style='Status.TLabel').pack(side='bottom',fill='x')
-        self.nav=ttk.Frame(self.root,style='Nav.TFrame',padding=(16,7))
-        self.nav.pack(fill='x');ttk.Separator(self.root).pack(fill='x')
+        bar=tk.Frame(self.root,bg=NAV_BG,padx=12,pady=5);bar.pack(fill='x')
+        tk.Label(bar,text='AutoParts',bg=NAV_BG,fg='white',
+                 font=(self.preferences['font'],15,'bold')).pack(side='left',padx=(2,14))
+        tk.Button(bar,text='Выйти',command=self.logout,background=NAV_ACTIVE,foreground=NAV_TEXT,
+                  activebackground=NAV_HOVER,activeforeground='white',relief='flat',
+                  borderwidth=0,padx=11,pady=6,highlightthickness=1,
+                  highlightbackground=NAV_BG,highlightcolor=NAV_FOCUS).pack(side='right',padx=(7,0))
+        self.nav=tk.Frame(bar,bg=NAV_BG)
+        self.nav.pack(side='left',fill='both',expand=True)
+        ttk.Separator(self.root).pack(fill='x')
+        self.status=tk.StringVar(value='Готово')
+        statusbar=ttk.Frame(self.root,style='Nav.TFrame',padding=(15,5))
+        statusbar.pack(side='bottom',fill='x')
+        ttk.Label(statusbar,textvariable=self.status,style='Status.TLabel').pack(side='left')
+        ttk.Label(statusbar,style='Status.TLabel',text='  ·  '.join((
+            self.db.login,ROLES[self.db.role],'Демо SQLite' if self.db.demo else 'PostgreSQL'))).pack(side='right')
         self.body=ttk.Frame(self.root,padding=18);self.body.pack(fill='both',expand=True)
         self.subtitle=None
         def wrap(e):
@@ -77,39 +91,45 @@ class App:
         for widget in self.nav.winfo_children():widget.destroy()
         self.nav_buttons={}
         dropdowns=self.preferences['navigation']==NAVIGATION_MODES[0]
+        theme=dict(background=NAV_BG,foreground=NAV_TEXT,activebackground=NAV_HOVER,
+                   activeforeground='white',relief='flat',borderwidth=0,padx=6,pady=6,
+                   highlightthickness=1,highlightbackground=NAV_BG,highlightcolor=NAV_FOCUS,
+                   font='TkDefaultFont',takefocus=True)
         for key,(title,items) in self.nav_sections.items():
             if dropdowns and items:
-                w=ttk.Menubutton(self.nav,text=title,takefocus=True)
-                menu=tk.Menu(w,tearoff=False)
+                w=tk.Menubutton(self.nav,text=title+' ⌄',indicatoron=False,direction='below',**theme)
+                menu=tk.Menu(w,tearoff=False,background='#203149',foreground=NAV_TEXT,
+                             activebackground=NAV_ACTIVE,activeforeground='white',
+                             borderwidth=1,font='TkMenuFont')
                 for _,caption,fn in items:
                     menu.add_command(label=caption,command=lambda k=key,fn=fn:self.open_nav_item(k,fn))
                 w.configure(menu=menu)
-                w.bind('<Return>',lambda e,w=w:(w.event_generate('<space>'),'break')[1])
+                def post(_event,button=w,popup=menu):
+                    popup.tk_popup(button.winfo_rootx(),button.winfo_rooty()+button.winfo_height())
+                    return 'break'
+                for seq in ('<Return>','<space>','<Down>'):w.bind(seq,post)
             else:
-                w=ttk.Button(self.nav,text=title,command=lambda k=key:self.show_section(k),takefocus=True)
+                w=tk.Button(self.nav,text=title,command=lambda k=key:self.show_section(k),**theme)
                 w.bind('<Return>',lambda e,w=w:(w.invoke(),'break')[1])
             self.nav_buttons[key]=w
         self.select_nav(self.nav_current)
         self.nav.after_idle(self.fit_navigation)
 
     def fit_navigation(self,_event=None):
-        if not self.nav.winfo_exists():return
-        width=max(20,self.nav.winfo_width()-32)
-        gap=4 if self.preferences['navigation']==NAVIGATION_MODES[0] else 8
+        if not self.nav.winfo_exists() or self.nav.winfo_width()<20:return
+        width=self.nav.winfo_width()
         used=row=col=0
         for btn in self.nav_buttons.values():
-            needed=btn.winfo_reqwidth()+gap
+            needed=btn.winfo_reqwidth()+3
             if used and used+needed>width:row+=1;col=0;used=0
-            btn.grid(row=row,column=col,sticky='w',padx=(0,gap),pady=2)
+            btn.grid(row=row,column=col,sticky='w',padx=(0,3),pady=2)
             used+=needed;col+=1
 
     def select_nav(self,key):
         self.nav_current=key
         for k,w in self.nav_buttons.items():
-            if isinstance(w,ttk.Menubutton):
-                w.configure(style='NavActive.TMenubutton' if k==key else 'TMenubutton')
-            else:
-                w.configure(style='NavActive.TButton' if k==key else 'Link.TButton')
+            w.configure(background=NAV_ACTIVE if k==key else NAV_BG,
+                        foreground='white' if k==key else NAV_TEXT)
 
     def open_nav_item(self,key,fn):
         # A menu item can open a dialog; don't rebuild or discard the current form.
@@ -120,9 +140,6 @@ class App:
     def build_navigation(self):
         rows=sorted(self.db.menu_rows(),key=lambda r:(r[5],r[0]))
         sections={'home':('Главная',[])}
-        operations=[('operation:'+a,OP_LABEL[a],lambda a=a:self.operation(a))
-                    for a in ('sale','request','receipt') if self.ops.can(a)]
-        if operations:sections['work']=('Операции',operations)
         for parent,ancestor,title,_,_,_,read,*_ in rows:
             if ancestor is not None or not read:continue
             children=[]
@@ -157,7 +174,15 @@ class App:
         return open_about(self.root, BASE)
 
     def operation(self,action,request_id=None):
-        try:operation_screen(self,action,request_id)
+        source=getattr(self,'tree',None)
+        def saved(table,record_id):
+            if source is None or not source.winfo_exists():return
+            selection=source.selection()
+            self.refresh()
+            item=str(record_id) if self.t==table and source.exists(str(record_id)) else next(iter(selection),'')
+            if item and source.exists(item):
+                source.selection_set(item);source.focus(item);source.see(item)
+        try:return operation_screen(self,action,request_id,on_saved=saved)
         except Exception as e:self.err(e)
     def fulfill_selected(self,cancel=False):
         try:
@@ -179,9 +204,7 @@ class App:
             ttk.Label(self.body,text='Рабочие операции требуют обновления: выполните workflow_dates_v131.sql.',foreground='#a92d38').pack(anchor='w',pady=8)
         cards=[]
         visible_items={key for _,items in self.nav_sections.values() for key,_,_ in items}
-        for action,title,desc in [('sale','Оформить заказ','Выбор покупателя и товаров, резерв или выдача со склада.'),('request','Создать заявку','Зафиксировать потребность покупателя, если товара пока нет.'),('receipt','Принять поставку','Поступление товара от поставщика в выбранную ячейку.')]:
-            if self.ops.can(action):cards.append((title,desc,lambda a=action:self.operation(a),True))
-        for t,title,desc in [('orders','История заказов','Просмотр заказов и состава покупки.'),('product_request','Заявки покупателей','Ожидающие заявки, выдача товара или отмена.'),('part','Каталог запчастей','Артикулы, производители и цены.'),('warehouse_placement','Складские остатки','Проверка наличия по ячейкам.')]:
+        for t,title,desc in [('orders','История заказов','Просмотр заказов и состава покупки.'),('product_request','Заявки покупателей','Ожидающие заявки, выдача товара или отмена.'),('supply','Поставки','Просмотр и приёмка партий на склад.'),('part','Каталог запчастей','Артикулы, производители и цены.'),('warehouse_placement','Складские остатки','Проверка наличия по ячейкам.')]:
             if 'table:'+t in visible_items:cards.append((title,desc,lambda t=t:self.table(t),False))
         if 'dashboard' in visible_items:cards.append(('Аналитика','Продажи, спрос, поставки и остатки на графиках.',self.analytics,False))
         self.render_cards(cards)
@@ -233,10 +256,16 @@ class App:
         for j,x in enumerate(tree.get_children()):tree.item(x,tags=('odd' if j%2 else 'even',))
         for j,c in enumerate(tree['columns']):tree.heading(c,text=tree.base_headers[j]+((' ▼' if desc else ' ▲') if j==i else ''))
     def table(self,t):
+        for key,(_,items) in self.nav_sections.items():
+            if any(item=='table:'+t for item,_,_ in items):
+                self.select_nav(key);break
         self.t=t;title,_,fs=TABLES[t];subtitle={'orders':'История заказов. Для новых заказов используйте смену статуса; выполненные защищены.','product_request':'Заявки покупателей. Выберите заявку для выдачи товара или отмены.','supply':'История поставок. Новую партию регистрируйте через приёмку.','order_item':'Служебная таблица. Позиции новых продаж создаются в корзине.','request_item':'Служебная таблица. Позиции новых заявок создаются в форме заявки.'}.get(t,'Просмотр, поиск, сортировка и операции согласно правам доступа.');self.reset(title,subtitle);tools=ttk.Frame(self.body);tools.pack(fill='x',pady=(0,10));ttk.Label(tools,text='Поиск:').pack(side='left');self.search=tk.StringVar();search_entry=ttk.Entry(tools,textvariable=self.search,width=28);search_entry.pack(side='left',padx=8,fill='x',expand=True)
         actions=ttk.Frame(self.body);actions.pack(fill='x',pady=(0,8))
-        for text,op,fn in [({'orders':'Новый заказ','product_request':'Новая заявка','supply':'Приёмка'}.get(t,'Добавить'),'C',lambda:self.form()),('Изменить','U',lambda:self.form(True)),('Удалить','D',self.remove),('Обновить','R',self.refresh)]:
-            ttk.Button(actions,text=text,command=fn,style='Accent.TButton' if op=='C' else 'Danger.TButton' if op=='D' else 'TButton',state='normal' if self.db.allowed(t,op) else 'disabled').pack(side='left',padx=3)
+        for text,op,fn in [('Добавить','C',lambda:self.form()),('Изменить','U',lambda:self.form(True)),('Удалить','D',self.remove),('Обновить','R',self.refresh)]:
+            allowed=self.db.allowed(t,op)
+            if op=='C' and t in CREATE_OPERATIONS:
+                allowed=allowed and self.ops.can(CREATE_OPERATIONS[t])
+            ttk.Button(actions,text=text,command=fn,style='Accent.TButton' if op=='C' else 'Danger.TButton' if op=='D' else 'TButton',state='normal' if allowed else 'disabled').pack(side='left',padx=3)
         def shortcut(fn):
             def invoke(event):
                 if self.root.grab_current() is None:fn();return 'break'
@@ -309,13 +338,13 @@ class App:
     def form(self,edit=False):
         t=self.t;fs=TABLES[t][2][1:];op='U' if edit else 'C'
         if not self.db.allowed(t,op):return
-        if not edit and t in ('orders','product_request','supply'):return self.operation({'orders':'sale','product_request':'request','supply':'receipt'}[t])
+        if not edit and t in CREATE_OPERATIONS:return self.operation(CREATE_OPERATIONS[t])
         try:id=self.selected() if edit else None;row=next(r[1:] for r in self.raw if r[0]==id) if edit else [None]*len(fs)
         except Exception as e:self.err(e);return
         if edit and t=='orders' and self.ops.status_ready and self.ops.managed(t,id):return self.order_status()
         if edit and self.ops.managed(t,id):return self.err(ValueError('Документ проведён через рабочую операцию. Для сохранения истории прямое изменение запрещено.'))
         if t in ('orders','product_request','supply','order_item','request_item') and not messagebox.askyesno('Служебное редактирование','Изменение старых документов вручную не пересчитывает склад и суммы. Продолжить только для исправления архивных данных?',parent=self.root):return
-        win=tk.Toplevel(self.root);win.title(('Изменение' if edit else 'Добавление')+' • '+TABLES[t][0]);win.transient(self.root);win.grab_set();panel=ttk.Frame(win,padding=20);panel.pack();vars=[];maps=[]
+        win=tk.Toplevel(self.root);win.title(('Изменение' if edit else 'Добавление')+' • '+TABLES[t][0]);win.transient(self.root);win.grab_set();win.bind('<Escape>',lambda _e:win.destroy());panel=ttk.Frame(win,padding=20);panel.pack();vars=[];maps=[]
         for j,(f,old) in enumerate(zip(fs,row)):
             n,cap,k,opt,ref=f;v=tk.StringVar();vars.append(v);ttk.Label(panel,text=cap+('' if opt else ' *')).grid(row=j,column=0,sticky='w',pady=4);mp=None
             if ref:
