@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 from db import DB
 from model import *
-from navigation_ui import label as navigation_label, load_japanese_font, menu_icon
+from navigation_ui import label as navigation_label, load_japanese_font
 from reports import REPORTS,CHARTS
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -26,6 +26,11 @@ NAV_TEXT='#e4edf8'
 NAV_FOCUS='#87b9ff'
 EXIT_BG='#b42332'
 EXIT_HOVER='#8f1b28'
+NAV_ICONS = {
+    'home': '⌂', 'group:0': '≡', 'group:1': '↓', 'group:2': '↑',
+    'group:3': '▣', 'group:4': '♙', 'group:5': '≣',
+    'documents': '▤', 'analytics': '▥', 'misc': '⚙', 'help': '?',
+}
 class App:
     def __init__(self,root):
         self.japanese=False
@@ -109,21 +114,16 @@ class App:
     def render_navigation(self):
         for widget in self.nav.winfo_children():widget.destroy()
         self.nav_buttons={}
-        self.nav_icons={}  # Tk does not keep a Python reference to each image.
         dropdowns=self.preferences['navigation']==NAVIGATION_MODES[0]
         theme=dict(background=NAV_BG,foreground=NAV_TEXT,activebackground=NAV_HOVER,
                    activeforeground='white',relief='flat',borderwidth=0,padx=6,pady=6,
                    highlightthickness=1,highlightbackground=NAV_BG,highlightcolor=NAV_FOCUS,
                    font='TkDefaultFont',takefocus=True)
         for key,(title,items) in self.nav_sections.items():
-            title=self.nav_label(title,key)
-            image=menu_icon(self.nav,key)
-            decoration={}
-            if image is not None:
-                self.nav_icons[key]=image
-                decoration={'image':image,'compound':'left'}
+            icon = NAV_ICONS.get(key, '•')
+            title = f'{icon} {self.nav_label(title,key)}'
             if dropdowns and items:
-                w=tk.Menubutton(self.nav,text=title+' ⌄',indicatoron=False,direction='below',**theme,**decoration)
+                w=tk.Menubutton(self.nav,text=title+' ⌄',indicatoron=False,direction='below',**theme)
                 menu=tk.Menu(w,tearoff=False,background='#203149',foreground=NAV_TEXT,
                              activebackground=NAV_ACTIVE,activeforeground='white',
                              borderwidth=1,font='TkMenuFont')
@@ -135,7 +135,7 @@ class App:
                     return 'break'
                 for seq in ('<Return>','<space>','<Down>'):w.bind(seq,post)
             else:
-                w=tk.Button(self.nav,text=title,command=lambda k=key:self.show_section(k),**theme,**decoration)
+                w=tk.Button(self.nav,text=title,command=lambda k=key:self.show_section(k),**theme)
                 w.bind('<Return>',lambda e,w=w:(w.invoke(),'break')[1])
             self.nav_buttons[key]=w
         self.select_nav(self.nav_current)

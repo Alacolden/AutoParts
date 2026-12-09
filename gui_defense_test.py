@@ -3,7 +3,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import font, ttk
 
-from app import App, EXIT_BG
+from app import App, EXIT_BG, NAV_ICONS
 from db import create_demo
 from gui_workflow_test import demo, widgets
 from navigation_ui import JA_MENU, load_japanese_font
@@ -38,17 +38,19 @@ def test_defense_menu():
             demo(app, login, conn)
             allowed_keys = {k for _, items in app.nav_sections.values() for k, _, _ in items}
             assert allowed_keys <= JA_MENU.keys(), allowed_keys - JA_MENU.keys()
-            assert app.nav_buttons.keys() == app.nav_icons.keys()
-            assert all(w['image'] and w['compound'] == 'left' for w in app.nav_buttons.values())
+            assert app.nav_buttons.keys() <= NAV_ICONS.keys()
+            for key, widget in app.nav_buttons.items():
+                assert widget['text'].startswith(NAV_ICONS[key] + ' ')
+                assert not widget['image']
             ru_keys = list(app.nav_buttons)
             assert app.exit_button['bg'] == EXIT_BG and app.exit_button['text'] == '× Выйти'
             invoke_last(app, 'misc')
-            assert app.nav_buttons['home']['text'] == 'ホーム'
+            assert app.nav_buttons['home']['text'] == '⌂ ホーム'
             assert app.exit_button['text'] == '× ログアウト'
             assert list(app.nav_buttons) == ru_keys
             assert any(w['text'] == 'ホーム画面' for w in widgets(app.body, ttk.Label))
             invoke_last(app, 'misc')
-            assert app.nav_buttons['home']['text'] == 'Главная'
+            assert app.nav_buttons['home']['text'] == '⌂ Главная'
 
         demo(app, 'ivanov', conn)
         app.table('part')
@@ -56,6 +58,8 @@ def test_defense_menu():
         invoke_last(app, 'misc')
         assert app.tree is table and table.winfo_exists()
         app.apply_preferences({**app.preferences, 'navigation': NAVIGATION_MODES[1]})
+        assert app.nav_buttons['group:0']['text'] == '≡ マスター'
+        assert not app.nav_buttons['group:0']['image']
         app.nav_buttons['group:0'].invoke()
         assert any(w['text'] == '部品' for w in widgets(app.body, ttk.Label))
         app.nav_buttons['misc'].invoke()

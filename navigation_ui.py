@@ -1,24 +1,7 @@
-"""Presentation only: top-bar icons and local Japanese labels."""
+"""Japanese navigation labels and optional font fallback."""
 import ctypes
 import os
 from pathlib import Path
-
-from PIL import Image, ImageDraw, ImageTk
-
-# Lines for 16 x 16 icons. One icon per stable menu key.
-ICON_LINES = {
-    'home': [[(1, 7), (8, 1), (15, 7)], [(3, 6), (3, 14), (7, 14), (7, 10), (10, 10), (10, 14), (13, 14), (13, 6)]],
-    'group:0': [[(2, 2), (6, 2), (8, 4), (10, 2), (14, 2), (14, 12), (10, 12), (8, 14), (6, 12), (2, 12), (2, 2)], [(8, 4), (8, 14)]],
-    'group:1': [[(1, 5), (10, 5), (10, 11), (1, 11), (1, 5)], [(10, 7), (13, 7), (15, 9), (15, 11), (10, 11)], [(4, 11), (4, 14)], [(12, 11), (12, 14)]],
-    'group:2': [[(1, 2), (3, 2), (5, 10), (13, 10), (15, 4), (4, 4)], [(6, 13), (6, 14)], [(12, 13), (12, 14)]],
-    'group:3': [[(2, 5), (8, 2), (14, 5), (14, 12), (8, 15), (2, 12), (2, 5), (8, 8), (14, 5)], [(8, 8), (8, 15)]],
-    'group:4': [[(6, 2), (10, 2), (11, 5), (9, 8), (7, 8), (5, 5), (6, 2)], [(2, 14), (2, 12), (5, 10), (11, 10), (14, 12), (14, 14), (2, 14)]],
-    'group:5': [[(3, 2), (13, 2), (13, 14), (3, 14), (3, 2)], [(6, 5), (10, 5)], [(6, 8), (10, 8)], [(6, 11), (10, 11)]],
-    'documents': [[(3, 1), (9, 1), (13, 5), (13, 15), (3, 15), (3, 1)], [(9, 1), (9, 5), (13, 5)], [(6, 8), (10, 8)], [(6, 11), (10, 11)]],
-    'analytics': [[(2, 2), (2, 14), (14, 14)], [(5, 11), (5, 8)], [(8, 11), (8, 5)], [(11, 11), (11, 2)]],
-    'misc': [[(3, 3), (13, 3)], [(3, 8), (13, 8)], [(3, 13), (13, 13)], [(6, 1), (6, 5)], [(10, 6), (10, 10)], [(7, 11), (7, 15)]],
-    'help': [[(5, 5), (5, 3), (7, 2), (10, 2), (12, 4), (12, 6), (8, 9), (8, 10)], [(8, 13), (8, 14)]],
-}
 
 JA_MENU = {
     'home': 'ホーム', 'group:0': 'マスター', 'group:1': '仕入', 'group:2': '販売',
@@ -84,18 +67,6 @@ def label(japanese, russian, key=None):
     if not japanese:
         return russian
     return JA_MENU.get(key, russian) if key is not None else JA_HOME.get(russian, russian)
-
-
-def menu_icon(master, key):
-    lines = ICON_LINES.get(key)
-    if lines is None:
-        return None
-    image = Image.new('RGBA', (16, 16))
-    draw = ImageDraw.Draw(image)
-    for points in lines:
-        draw.line(points, fill='#cfe2ff', width=2)
-    return ImageTk.PhotoImage(image, master=master)
-
 
 
 def load_japanese_font():
