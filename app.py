@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 from db import DB
 from model import *
+from navigation_ui import label as navigation_label, load_japanese_font, menu_icon
 from reports import REPORTS,CHARTS
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -23,8 +24,11 @@ NAV_ACTIVE='#2d4664'
 NAV_HOVER='#253b55'
 NAV_TEXT='#e4edf8'
 NAV_FOCUS='#87b9ff'
+EXIT_BG='#b42332'
+EXIT_HOVER='#8f1b28'
 class App:
     def __init__(self,root):
+        self.japanese=False
         self.root=root; self.db=None;self.timer=None;self.root.title('AutoParts • Магазин автозапчастей');root.geometry('1280x820');root.minsize(1050,700);root.configure(bg='#e9eef3')
         self.preferences=load_preferences();self.colors=palette_for(self.preferences);self.redraw_chart=None;apply_theme(root,self.preferences);root.protocol('WM_DELETE_WINDOW',self.close);root.report_callback_exception=self.callback_error;self.login_screen()
     def callback_error(self,exc_type,e,tb):self.err(e)
@@ -63,14 +67,17 @@ class App:
         tk.Label(bar,text='AP',bg=NAV_ACTIVE,fg='#cfe2ff',font=(self.preferences['font'],10,'bold'),padx=7,pady=5).pack(side='left',padx=(0,6))
         tk.Label(bar,text='AutoParts',bg=NAV_BG,fg='white',
                  font=(self.preferences['font'],15,'bold')).pack(side='left',padx=(0,12))
-        tk.Button(bar,text='Выйти',command=self.logout,background=NAV_ACTIVE,foreground=NAV_TEXT,
-                  activebackground=NAV_HOVER,activeforeground='white',relief='flat',
-                  borderwidth=0,padx=11,pady=6,highlightthickness=1,
-                  highlightbackground=NAV_BG,highlightcolor=NAV_FOCUS).pack(side='right',padx=(7,0))
+        self.exit_button=tk.Button(bar,text='× '+self.nav_label('Выйти'),command=self.logout,
+                                   background=EXIT_BG,foreground='white',activebackground=EXIT_HOVER,
+                                   activeforeground='white',relief='flat',borderwidth=0,padx=11,pady=6,
+                                   highlightthickness=1,highlightbackground=NAV_BG,
+                                   highlightcolor=NAV_FOCUS,takefocus=True)
+        self.exit_button.pack(side='right',padx=(7,0))
+        self.exit_button.bind('<Return>',lambda e:(self.exit_button.invoke(),'break')[1])
         self.nav=tk.Frame(bar,bg=NAV_BG)
         self.nav.pack(side='left',fill='both',expand=True)
         ttk.Separator(self.root).pack(fill='x')
-        self.status=tk.StringVar(value='Готово')
+        self.status=tk.StringVar(value=self.nav_label('Готово'))
         statusbar=ttk.Frame(self.root,style='Nav.TFrame',padding=(15,5))
         statusbar.pack(side='bottom',fill='x')
         ttk.Label(statusbar,textvariable=self.status,style='Status.TLabel').pack(side='left')
@@ -89,29 +96,46 @@ class App:
             self.root.bind('<F1>',lambda e:self.help())
         self.show_section('home')
 
+    def nav_label(self,text,key=None):
+        return navigation_label(self.japanese,text,key)
+
+    def toggle_japanese(self):
+        self.japanese=not self.japanese
+        self.exit_button.configure(text='× '+self.nav_label('Выйти'))
+        self.render_navigation()
+        if self.landing_section is not None:
+            self.show_section(self.landing_section)
+
     def render_navigation(self):
         for widget in self.nav.winfo_children():widget.destroy()
         self.nav_buttons={}
+        self.nav_icons={}  # Tk does not keep a Python reference to each image.
         dropdowns=self.preferences['navigation']==NAVIGATION_MODES[0]
         theme=dict(background=NAV_BG,foreground=NAV_TEXT,activebackground=NAV_HOVER,
                    activeforeground='white',relief='flat',borderwidth=0,padx=6,pady=6,
                    highlightthickness=1,highlightbackground=NAV_BG,highlightcolor=NAV_FOCUS,
                    font='TkDefaultFont',takefocus=True)
         for key,(title,items) in self.nav_sections.items():
+            title=self.nav_label(title,key)
+            image=menu_icon(self.nav,key)
+            decoration={}
+            if image is not None:
+                self.nav_icons[key]=image
+                decoration={'image':image,'compound':'left'}
             if dropdowns and items:
-                w=tk.Menubutton(self.nav,text=title+' ⌄',indicatoron=False,direction='below',**theme)
+                w=tk.Menubutton(self.nav,text=title+' ⌄',indicatoron=False,direction='below',**theme,**decoration)
                 menu=tk.Menu(w,tearoff=False,background='#203149',foreground=NAV_TEXT,
                              activebackground=NAV_ACTIVE,activeforeground='white',
                              borderwidth=1,font='TkMenuFont')
-                for _,caption,fn in items:
-                    menu.add_command(label=caption,command=lambda k=key,fn=fn:self.open_nav_item(k,fn))
+                for item_key,caption,fn in items:
+                    menu.add_command(label=self.nav_label(caption,item_key),command=lambda k=key,fn=fn:self.open_nav_item(k,fn))
                 w.configure(menu=menu)
                 def post(_event,button=w,popup=menu):
                     popup.tk_popup(button.winfo_rootx(),button.winfo_rooty()+button.winfo_height())
                     return 'break'
                 for seq in ('<Return>','<space>','<Down>'):w.bind(seq,post)
             else:
-                w=tk.Button(self.nav,text=title,command=lambda k=key:self.show_section(k),**theme)
+                w=tk.Button(self.nav,text=title,command=lambda k=key:self.show_section(k),**theme,**decoration)
                 w.bind('<Return>',lambda e,w=w:(w.invoke(),'break')[1])
             self.nav_buttons[key]=w
         self.select_nav(self.nav_current)
@@ -159,6 +183,8 @@ class App:
                 children.append((key,caption,fn))
             if parent=='documents' and self.db.role=='director':
                 children.append(('manual_sql','Ручной SQL',lambda:self.documents(manual_open=True)))
+            if parent=='misc' and any(key=='settings' for key,_,_ in children):
+                children.append(('language','Японский язык (日本語)',self.toggle_japanese))
             if children:sections[parent]=(title,children)
         return sections
 
@@ -168,8 +194,10 @@ class App:
             self.home()
             return
         title,items=self.nav_sections[key]
-        self.reset(title,'Выберите нужный пункт. Здесь показано только то, что доступно вашей роли.')
-        self.render_cards([(caption,'',fn,False) for _,caption,fn in items])
+        self.reset(self.nav_label(title,key),self.nav_label(
+            'Выберите нужный пункт. Здесь показано только то, что доступно вашей роли.'))
+        self.landing_section=key
+        self.render_cards([(self.nav_label(caption,item_key),'',fn,False) for item_key,caption,fn in items])
 
     def about(self):
         from guide_ui import open_about
@@ -197,35 +225,39 @@ class App:
         self.redraw_chart=None
         if self.timer:self.root.after_cancel(self.timer);self.timer=None
         for w in self.body.winfo_children():w.destroy()
-        self.status.set('Готово')
+        self.landing_section=None
+        self.status.set(self.nav_label('Готово'))
         for seq in ('<Control-f>','<Control-n>','<F2>','<F5>'):self.root.unbind(seq)
         if section:
             ttk.Label(self.body,text=section.upper(),style='Eyebrow.TLabel').pack(anchor='w',pady=(0,3))
         ttk.Label(self.body,text=title,style='Title.TLabel').pack(anchor='w',pady=(0,5))
         self.subtitle=ttk.Label(self.body,text=subtitle,style='Sub.TLabel',wraplength=max(100,self.body.winfo_width()-40),justify='left');self.subtitle.pack(fill='x',anchor='w',pady=(0,12))
     def home(self):
-        self.reset('Рабочий стол','Частые действия доступны сразу. Для остальных выберите раздел в верхней панели.')
+        self.reset(self.nav_label('Рабочий стол'),self.nav_label(
+            'Частые действия доступны сразу. Для остальных выберите раздел в верхней панели.'))
+        self.landing_section='home'
         if not self.ops.ready:
-            ttk.Label(self.body,text='Рабочие операции требуют обновления: выполните workflow_dates_v131.sql.',style='Warning.TLabel').pack(anchor='w',pady=8)
+            ttk.Label(self.body,text=self.nav_label('Рабочие операции требуют обновления: выполните workflow_dates_v131.sql.'),style='Warning.TLabel').pack(anchor='w',pady=8)
         cards=[]
         visible_items={key for _,items in self.nav_sections.values() for key,_,_ in items}
         for t,title,desc in [('orders','История заказов','Просмотр заказов и состава покупки.'),('product_request','Заявки покупателей','Ожидающие заявки, выдача товара или отмена.'),('supply','Поставки','Просмотр и приёмка партий на склад.'),('part','Каталог запчастей','Артикулы, производители и цены.'),('warehouse_placement','Складские остатки','Проверка наличия по ячейкам.')]:
             if 'table:'+t in visible_items:cards.append((title,desc,lambda t=t:self.table(t),False))
         if 'dashboard' in visible_items:cards.append(('Аналитика','Продажи, спрос, поставки и остатки на графиках.',self.analytics,False))
-        self.render_cards(cards)
+        self.render_cards([(self.nav_label(title),self.nav_label(desc),fn,primary)
+                           for title,desc,fn,primary in cards])
     def render_cards(self,cards):
         shell=ttk.Frame(self.body);shell.pack(fill='both',expand=True)
         canvas=tk.Canvas(shell,bg=self.root.cget('bg'),highlightthickness=0);scroll=ttk.Scrollbar(shell,orient='vertical',command=canvas.yview);canvas.config(yscrollcommand=scroll.set);scroll.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True)
         grid=ttk.Frame(canvas);win=canvas.create_window(0,0,window=grid,anchor='nw');grid.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')));canvas.bind('<Configure>',lambda e:canvas.itemconfigure(win,width=e.width))
         nodes=[]
-        if not cards:ttk.Label(grid,text='Нет доступных действий для этой роли.',style='Sub.TLabel').pack(anchor='w')
+        if not cards:ttk.Label(grid,text=self.nav_label('Нет доступных действий для этой роли.'),style='Sub.TLabel').pack(anchor='w')
         for title,desc,fn,primary in cards:
             card=ttk.Frame(grid,style='Card.TFrame',padding=(19,17))
             label=ttk.Label(card,text=title,style='CardTitle.TLabel',justify='left');label.pack(anchor='w',fill='x')
             detail=None
             if desc:
                 detail=ttk.Label(card,text=desc,style='CardMuted.TLabel',justify='left');detail.pack(anchor='w',fill='x',pady=(6,0))
-            btn=ttk.Button(card,text='Открыть  →',style='Accent.TButton' if primary else 'TButton',command=fn,takefocus=True)
+            btn=ttk.Button(card,text=self.nav_label('Открыть  →'),style='Accent.TButton' if primary else 'TButton',command=fn,takefocus=True)
             btn.pack(anchor='w',pady=(14,0));btn.bind('<Return>',lambda e,b=btn:(b.invoke(),'break')[1])
             nodes.append((card,label,detail))
         def layout(e):
@@ -630,4 +662,5 @@ class App:
         if self.db:self.db.close()
         self.root.destroy()
 if __name__=='__main__':
+    load_japanese_font()
     root=tk.Tk();app=App(root);root.mainloop()
